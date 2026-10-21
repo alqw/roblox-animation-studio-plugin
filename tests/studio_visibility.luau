@@ -1,6 +1,6 @@
 -- Native GuiObject/layout verification in a disabled temporary ScreenGui.
--- The harness adapts only UI's host/title and Commands constructor; the real
--- Canvas, Controls, UI layout and evaluator run unchanged. No scene data/input.
+-- The harness adapts UI's host/title, disabled-host inspector guard and Commands
+-- constructor. Rendering/layout code runs unchanged. No scene data/input.
 local CoreGui = game:GetService('CoreGui')
 local UI = require(package.UI)
 local clip = { id = 'native-visibility', name = 'Door animation', duration = 5, fps = 30, tracks = {} }
@@ -54,6 +54,13 @@ function app:track(id)
 	end
 end
 function app:key()
+	for _, key in self:track().keys do
+		if self.selected[key.id] then
+			return key
+		end
+	end
+end
+function app:selectedCamera()
 	return nil
 end
 function app:onChange(fn)
@@ -78,6 +85,9 @@ app.cameras = {
 	returnView = function() end,
 	finishPath = function() end,
 	path = function() end,
+	list = function()
+		return {}
+	end,
 }
 local function signal()
 	return {
@@ -92,6 +102,7 @@ end
 local gui = Instance.new('ScreenGui')
 gui.Name = 'AnimationStudioNativeLayoutCheck'
 gui.Enabled = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Global
 gui.IgnoreGuiInset = true
 gui.Parent = CoreGui
 local plugin = {
@@ -219,6 +230,20 @@ local function snapshot()
 			alpha = 1 - item.BackgroundTransparency,
 			color = { color.R, color.G, color.B },
 		}
+		local minimum, maximum = Vector2.zero, ui.root.AbsoluteSize
+		local ancestor = item.Parent
+		while ancestor and ancestor ~= gui do
+			if ancestor:IsA('GuiObject') and ancestor.ClipsDescendants then
+				local corner = ancestor.AbsolutePosition - origin
+				minimum = Vector2.new(math.max(minimum.X, corner.X), math.max(minimum.Y, corner.Y))
+				maximum = Vector2.new(
+					math.min(maximum.X, corner.X + ancestor.AbsoluteSize.X),
+					math.min(maximum.Y, corner.Y + ancestor.AbsoluteSize.Y)
+				)
+			end
+			ancestor = ancestor.Parent
+		end
+		entry.clip = { minimum.X, minimum.Y, maximum.X, maximum.Y }
 		local corner = item:FindFirstChildOfClass('UICorner')
 		if corner then
 			entry.radius = corner.CornerRadius.Offset + corner.CornerRadius.Scale * math.min(size.X, size.Y)
@@ -388,11 +413,117 @@ local ok, err = xpcall(function()
 	)
 	ui.inspectorVisible = false
 	ui:layout()
+	-- Wide compact docks should expose useful commands instead of leaving bars empty.
+	layout(1260, 280)
+	for _, control in
+		{
+			ui.newButton,
+			ui.renameButton,
+			ui.duplicateButton,
+			ui.deleteClipButton,
+			ui.previousButton,
+			ui.nextButton,
+			ui.camerasButton,
+			ui.inspectorButton,
+			ui.helpButton,
+			ui.deleteButton,
+			ui.selectionLabel,
+			ui.loop,
+			ui.units,
+			ui.zoomIn,
+			ui.zoomOut,
+			ui.durationLabel,
+		}
+	do
+		assert(shown(control), 'Wide compact toolbar hid ' .. control.Name)
+	end
+	result.snapshots.compactWide = snapshot()
+	app.view = 'Speed Graph'
+	app:emit()
+	layout(1260, 280)
+	assert(ui.componentButton.Visible and ui.speedLock.Visible)
+	-- Exercise actual inspector rendering without ever enabling the host ScreenGui.
+	ui.nativeInspect = true
+	local function inspectorLayers()
+		local textCount = 0
+		for _, control in ui.right:GetDescendants() do
+			if control:IsA('GuiObject') then
+				assert(control.ZIndex > control.Parent.ZIndex, 'Inspector background covers ' .. control.Name)
+				assert(control.ZIndex < 50, 'Inspector must remain below popup menus')
+				if control:IsA('TextLabel') or control:IsA('TextBox') then
+					textCount += 1
+				end
+			end
+		end
+		assert(textCount >= 2, 'Inspector has no rendered content')
+	end
+	ui:setTab('Properties')
+	task.wait()
+	inspectorLayers()
+	local keyFields = assert(ui.inspector:FindFirstChild('Selected keyframes'))
+	assert(
+		keyFields:FindFirstChild('Time · seconds', true) and keyFields:FindFirstChild('Value', true),
+		'Missing key fields'
+	)
+	ui.inspector.CanvasPosition =
+		Vector2.new(0, keyFields.AbsolutePosition.Y - ui.inspector.AbsolutePosition.Y)
+	task.wait()
+	local timeField = keyFields:FindFirstChild('Time · seconds', true)
+	assert(timeField.AbsolutePosition.Y >= ui.inspector.AbsolutePosition.Y)
+	assert(
+		timeField.AbsolutePosition.Y + timeField.AbsoluteSize.Y
+			<= ui.inspector.AbsolutePosition.Y + ui.inspector.AbsoluteSize.Y,
+		'Key time field is outside the inspector viewport'
+	)
+	result.snapshots.compactInspector = snapshot()
+	ui:setTab('Cameras')
+	task.wait()
+	assert(ui.inspector:FindFirstChild('Shot cameras'):FindFirstChild('+ From View', true))
+	inspectorLayers()
+	ui:setTab('Clip')
+	task.wait()
+	assert(ui.inspector:FindFirstChild('CLIP'):FindFirstChild('Duration', true))
+	inspectorLayers()
+	ui.nativeInspect = false
+	ui.inspectorVisible = false
+	ui:layout()
+	for _, size in { { 520, 180 }, { 640, 200 }, { 720, 220 }, { 1000, 240 }, { 1260, 280 } } do
+		for _, view in { 'Dope Sheet', 'Value Graph', 'Speed Graph' } do
+			app.view = view
+			app:emit()
+			layout(size[1], size[2])
+			assert(ui.deleteButton.Visible, 'Compact delete button must stay visible')
+			local expanded = size[1] >= 1000
+			assert(ui.compactView.Visible ~= expanded, 'Compact view dropdown was not replaced')
+			for _, control in ui.viewButtons do
+				assert(control.Visible == expanded, 'Missing separate graph view button')
+			end
+		end
+	end
+	layout(880, 220)
+	assert(not ui.compactView.Visible and ui.viewButtons['Speed Graph'].Visible)
+	app.view = 'Dope Sheet'
+	app:emit()
+	ui.canvas:fit()
+	result.snapshots.compactTimeline = snapshot()
+	app.view = 'Speed Graph'
+	app:emit()
+	task.wait()
+	result.snapshots.compactSpeed = snapshot()
+	layout(1260, 280)
+	app.view = 'Dope Sheet'
+	app:emit()
+	result.snapshots.compactWide = snapshot()
+	result.compactSeparateViewButtons = true
+	result.compactResponsiveButtons = true
+	result.compactInspectorFieldsAndTabs = true
+	result.globalInspectorLayers = true
 	layout(1400, 560)
 	ui:setCompact(false)
 	task.wait()
 	assert(not ui.compact and ui.trackBar.Visible and ui.status.Visible)
 	assert(ui.keyButton.Parent == ui.trackBar and ui.canvas:left() == 240)
+	assert(ui.viewButtons['Value Graph'].Text == 'Value' and not ui.compactView.Visible)
 	assert(settings['AnimationStudio.Compact'] == false)
 	result.compact560x180 = true
 	result.compact880x220 = true

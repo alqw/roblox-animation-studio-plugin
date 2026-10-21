@@ -1,7 +1,7 @@
 {
   "date": "2026-10-22",
-  "version": "1.8",
-  "status": "Compact and full native GUI layout, sequential editor/runtime/Wally checks and source roundtrip passed; physical input not automated",
+  "version": "1.10",
+  "status": "Separate compact Timeline/Value Graph/Speed Graph buttons and narrow-dock fallback verified; sequential editor/runtime/Wally checks passed; physical input not automated",
   "execution": {
     "computerUse": false,
     "powerShell": false,
@@ -110,20 +110,23 @@
   },
   "nativeStudioCurrentRelease": {
     "executed": true,
-    "host": "Disabled temporary ScreenGui in already open Studio; host/title and Commands constructor adapted; layout invoked explicitly after resize",
+    "host": "Disabled temporary ScreenGui in already open Studio, Global Z ordering; host/title, disabled-host renderInspector guard and Commands constructor adapted; layout invoked explicitly after resize",
     "scrollClamping": true,
     "layoutPreferenceAndFullRestore": true,
+    "compactResponsiveButtons": true,
     "liveHeightFit": true,
     "nativeLayering": true,
     "presetMenu": true,
     "compact880x220": true,
     "compactInspectorOverlay": true,
-    "explicitClipCommands": true,
-    "easingGlyphs": true,
     "userLibraryUnchanged": true,
-    "peakGuiObjects": 819,
+    "explicitClipCommands": true,
+    "peakGuiObjects": 937,
+    "easingGlyphs": true,
     "compactMenusAndDialog": true,
     "compact560x180": true,
+    "globalInspectorLayers": true,
+    "compactInspectorFieldsAndTabs": true,
     "menuGuiObjects": 371,
     "layout960And1400": true,
     "nativeGui": true,
@@ -137,7 +140,8 @@
     "physicalKeyboardAutomated": false,
     "physicalMouseAutomated": false,
     "nativeDockResizeNotificationAutomated": false,
-    "previewType": "Local in-memory rasterization of native GUI geometry; fonts rendered locally"
+    "previewType": "Local in-memory rasterization of native GUI geometry with ancestor clipping; fonts rendered locally",
+    "compactSeparateViewButtons": true
   },
   "examples": {
     "simpleClient": "examples/PlayAnimation.client.luau",
@@ -153,16 +157,16 @@
     "luauCompilation": true,
     "rbxmxSourceRoundtrip": true,
     "installedCopyMatchesBuild": true,
-    "sha256": "9bd05d2ff014fe31eb9af83089abc56fccfffcdb073e3d514cd2d6d61a9ef064",
-    "bytes": 201692,
+    "sha256": "d13e1ae576a06c0f95671c3402a784726a641739d0b85ae6ba82357db0a16968",
+    "bytes": 205086,
     "runtimeSha256": "77b8a56d45e06af1dbadef9cf6b213708770cc764436a42b8c113e491b2828f1",
     "runtimeUnchanged": true
   },
   "previousLocalVerification": {
-    "version": "1.7",
+    "version": "1.9",
     "date": "2026-10-22",
-    "status": "Sequential editor/runtime/Wally checks and native GUI controls/menu/layout verification passed; physical input not automated",
-    "buildSha256": "e899d10b4fd38231f4ecfe67d569ab0391a3ed532c995a3b4710bfd8b8c42ccb"
+    "status": "Responsive compact toolbars and actual inspector fields/tabs verified with native Global Z ordering; sequential editor/runtime/Wally checks passed; physical input not automated",
+    "buildSha256": "33e66955a3b3b56fd6cba11515cbdd35d0c2717ebf976927dc492bb881caa619"
   },
   "previousStudioVerification": {
     "version": "1.1",
@@ -303,8 +307,8 @@
     },
     "archive": {
       "file": "dist/animation-studio-0.1.0.zip",
-      "bytes": 26880,
-      "sha256": "486132ac2d9946a49abc3cb86973db0b5b65dba3d2ffa3a5b0135538bd21301a"
+      "bytes": 27319,
+      "sha256": "167d75d8640af2a80e06efbbf9392e0546741476d70c02e1add2cea35190f76c"
     },
     "sourceRoot": "roblox/runtime",
     "consolidatedIntoRepositoryRoot": true,
@@ -324,6 +328,31 @@
     "trackTreeWidth": 180,
     "groupedOverflowMenu": true,
     "inspectorOverlay": true,
-    "smallerMenuAndConfirmationBounds": true
+    "smallerMenuAndConfirmationBounds": true,
+    "buttonsUseAvailableWidth": true,
+    "deleteKeysAlwaysVisible": true,
+    "inspectorLayerFix": true,
+    "inspectorContentAboveEveryAncestor": true,
+    "inspectorBelowPopupMenus": true,
+    "keyTimeFieldInsideScrollViewport": true,
+    "testedWidths": [
+      520,
+      560,
+      640,
+      720,
+      880,
+      1000,
+      1260
+    ],
+    "widthsTestedInAllThreeViews": [
+      520,
+      640,
+      720,
+      1000,
+      1260
+    ],
+    "separateViewButtonsWhenSpaceAvailable": true,
+    "graphControlsReservedWhenExpanding": true,
+    "narrowDockDropdownRetained": true
   }
 }

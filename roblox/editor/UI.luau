@@ -41,7 +41,7 @@ function UI.new(plugin, app)
 		'AnimationStudio_v2',
 		DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Bottom, false, false, 1400, 560, 520, 180)
 	)
-	widget.Title = 'Animation Studio 1.8'
+	widget.Title = 'Animation Studio 1.10'
 	self.widget, app.widget = widget, widget
 	self.root = make('Frame', widget, {
 		Name = 'AnimationStudio',
@@ -280,6 +280,7 @@ function UI.new(plugin, app)
 		Size = UDim2.new(0, 320, 1, -150),
 		BackgroundColor3 = C.panel,
 		BorderSizePixel = 0,
+		ClipsDescendants = true,
 		Visible = false,
 	})
 	local tabs = make(
@@ -487,6 +488,8 @@ function UI:layout()
 	self.footer.Position = UDim2.new(0, margin, 1, compact and -28 or -60)
 	self.status.Visible = not compact
 	self.compactView.Visible, self.compactAdd.Visible = compact, compact
+	self.viewButtons['Value Graph'].Text = compact and 'Value Graph' or 'Value'
+	self.viewButtons['Speed Graph'].Text = compact and 'Speed Graph' or 'Speed'
 	self.modeButton.Text = compact and 'Full UI' or 'Compact'
 	local top, bottom = compact and 34 or 86, compact and 34 or 64
 	self.canvasParent.Position = UDim2.fromOffset(0, top)
@@ -496,13 +499,14 @@ function UI:layout()
 	self.right.Visible = self.inspectorVisible
 	self.right.Position = UDim2.new(1, -panelWidth, 0, top)
 	self.right.Size = UDim2.new(0, panelWidth, 1, -top - bottom)
-	self.right.ZIndex = compact and 30 or 1
+	self.right.ZIndex = 30
 	self.right.Active = true
 	self.closeInspector.Visible = compact
 	self.inspectorTabs.Position = UDim2.fromOffset(10, compact and 4 or 8)
 	self.inspectorTabs.Size = UDim2.new(1, compact and -48 or -20, 0, compact and 24 or 30)
 	self.inspector.Position = UDim2.fromOffset(10, compact and 34 or 46)
 	self.inspector.Size = UDim2.new(1, -16, 1, compact and -38 or -50)
+	self:layerInspector()
 	self.searchBar.Size = UDim2.fromOffset(self.canvas:left() - 1, self.canvas:ruler())
 	self.searchAdd.Position = UDim2.fromOffset(4, compact and 2 or 3)
 	self.searchAdd.Size = UDim2.fromOffset(26, compact and 20 or 24)
@@ -514,19 +518,7 @@ function UI:layout()
 		for _, control in self.viewButtons do
 			control.Visible = false
 		end
-		for _, control in
-			{
-				self.previousButton,
-				self.nextButton,
-				self.animationLabel,
-				self.newButton,
-				self.renameButton,
-				self.duplicateButton,
-				self.deleteClipButton,
-			}
-		do
-			control.Visible = false
-		end
+		self.animationLabel.Visible = false
 		local function small(control, w, order)
 			control.Size = UDim2.fromOffset(w, 24)
 			if order then
@@ -535,29 +527,52 @@ function UI:layout()
 		end
 		small(self.modeButton, 56)
 		small(self.startButton, 22)
+		small(self.previousButton, 22)
 		small(self.playButton, 44)
 		small(self.stopButton, 40)
+		small(self.nextButton, 22)
 		small(self.timeLabel, 60)
 		small(self.clipButton, math.clamp(width - 286, 110, 260))
+		small(self.newButton, 42)
+		small(self.renameButton, 56)
+		small(self.duplicateButton, 64)
+		small(self.deleteClipButton, 50)
+		self.camerasButton.Parent, self.inspectorButton.Parent, self.helpButton.Parent =
+			self.playbackBar, self.playbackBar, self.playbackBar
+		small(self.camerasButton, 60, 150)
+		small(self.inspectorButton, 66, 160)
+		small(self.helpButton, 60, 170)
 		small(self.moreButton, 28)
-		self.keyButton.Parent, self.auto.Parent = self.footer, self.footer
+		self.moreButton.LayoutOrder = 180
+		for _, control in
+			{ self.keyButton, self.auto, self.deleteButton, self.selectionLabel, self.durationLabel }
+		do
+			control.Parent = self.footer
+		end
 		local order = {
 			self.compactView,
+			self.viewButtons['Dope Sheet'],
+			self.viewButtons['Value Graph'],
+			self.viewButtons['Speed Graph'],
 			self.compactAdd,
 			self.keyButton,
 			self.auto,
+			self.deleteButton,
+			self.selectionLabel,
 			self.snap,
+			self.loop,
 			self.fitButton,
+			self.units,
 			self.presetButton,
 			self.componentButton,
 			self.speedLock,
+			self.zoomOut,
+			self.zoomIn,
+			self.durationLabel,
 		}
-		local widths = { 80, 28, 42, 44, 48, 32, 70, 112, 62 }
+		local widths = { 80, 68, 82, 86, 28, 42, 44, 76, 48, 48, 64, 32, 64, 70, 112, 62, 28, 28, 110 }
 		for i, control in order do
 			small(control, widths[i], i * 10)
-		end
-		for _, control in { self.loop, self.units, self.zoomIn, self.zoomOut } do
-			control.Visible = false
 		end
 	else
 		local narrow = width < 1120
@@ -582,6 +597,121 @@ function UI:layout()
 	self:updateTop()
 	self.layingOut = false
 	self.canvas:render()
+end
+function UI:layerInspector()
+	-- DockWidget uses global Z ordering: the panel must not cover its own fields.
+	local function above(parent)
+		for _, child in parent:GetChildren() do
+			if child:IsA('GuiObject') then
+				child.ZIndex = parent.ZIndex + 1
+				above(child)
+			end
+		end
+	end
+	above(self.right)
+	self.closeInspector.ZIndex = 45
+end
+function UI:fitCompactControls()
+	local available = self.root.AbsoluteSize.X - 12
+	local function fit(required, optional)
+		local used, count = 0, 0
+		local function include(group)
+			local size = 0
+			for _, control in group do
+				size += control.Size.X.Offset + 4
+			end
+			if count == 0 then
+				size -= 4
+			end
+			if used + size > available then
+				return false
+			end
+			for _, control in group do
+				control.Visible = true
+			end
+			used, count = used + size, count + #group
+			return true
+		end
+		for _, group in optional do
+			for _, control in group do
+				control.Visible = false
+			end
+		end
+		include(required)
+		for _, group in optional do
+			include(group)
+		end
+	end
+	fit({
+		self.modeButton,
+		self.startButton,
+		self.playButton,
+		self.stopButton,
+		self.timeLabel,
+		self.clipButton,
+		self.moreButton,
+	}, {
+		{ self.inspectorButton },
+		{ self.newButton },
+		{ self.camerasButton },
+		{ self.previousButton, self.nextButton },
+		{ self.deleteClipButton },
+		{ self.renameButton },
+		{ self.duplicateButton },
+		{ self.helpButton },
+	})
+	local optional = { { self.auto } }
+	if self.app.view ~= 'Dope Sheet' then
+		table.insert(optional, { self.componentButton })
+	end
+	if self.app.view == 'Speed Graph' then
+		table.insert(optional, { self.speedLock })
+	end
+	for _, group in
+		{
+			{ self.loop },
+			{ self.units },
+			{ self.zoomOut, self.zoomIn },
+			{ self.selectionLabel },
+			{ self.durationLabel },
+		}
+	do
+		table.insert(optional, group)
+	end
+	local views =
+		{ self.viewButtons['Dope Sheet'], self.viewButtons['Value Graph'], self.viewButtons['Speed Graph'] }
+	-- Keep the selector stable when switching views, reserving room for graph tools.
+	local reserved = -4
+	for _, control in
+		{
+			views[1],
+			views[2],
+			views[3],
+			self.compactAdd,
+			self.keyButton,
+			self.auto,
+			self.deleteButton,
+			self.snap,
+			self.fitButton,
+			self.presetButton,
+			self.componentButton,
+			self.speedLock,
+		}
+	do
+		reserved += control.Size.X.Offset + 4
+	end
+	local expanded = reserved <= available
+	self.compactView.Visible = not expanded
+	for _, control in views do
+		control.Visible = expanded
+	end
+	local required = expanded and views or { self.compactView }
+	for _, control in
+		{ self.compactAdd, self.keyButton, self.deleteButton, self.snap, self.fitButton, self.presetButton }
+	do
+		table.insert(required, control)
+	end
+	fit(required, optional)
 end
 function UI:setCompact(enabled)
 	self.layoutPreference = enabled == true
@@ -879,18 +1009,16 @@ function UI:updateTop()
 		or 'Choose channel'
 	self.keyButton.Text = self.compact and 'Key' or 'Insert Key'
 	if self.compact then
-		local width = self.root.AbsoluteSize.X
 		self.compactView.Text = ({
 			['Dope Sheet'] = 'Timeline',
 			['Value Graph'] = 'Value',
 			['Speed Graph'] = 'Speed',
 		})[app.view]
 		self.auto.Text = app.autoKey and 'Auto ●' or 'Auto'
-		self.auto.Visible = width >= 560
 		self.snap.Text = 'Snap'
-		self.graphBar.Visible = graph and width >= 700
-		self.speedLock.Visible = app.view == 'Speed Graph' and width >= 640
+		self.loop.Text = clip and clip.loop and 'Loop: On' or 'Loop: Off'
 		self.speedLock.Text = app.speedLocked == false and 'Y: Free' or 'Y: Lock'
+		self:fitCompactControls()
 	end
 	self.snap.BackgroundColor3 = self.compact and app.snap and C.accent or C.button
 	for _, b in
@@ -934,6 +1062,7 @@ function UI:renderInspector()
 	else
 		self:renderProperties()
 	end
+	self:layerInspector()
 end
 function UI:renderClip()
 	local app = self.app
@@ -975,7 +1104,7 @@ function UI:renderHelp()
 	local box = section(self.inspector, 'Window layout')
 	Controls.note(
 		box,
-		'Compact fits a low bottom dock; Full UI restores the main layout. Your choice is remembered. In Compact, use the bottom Timeline menu to switch graphs, + to add tracks and Key to record a keyframe. The top ... menu contains animation commands, cameras, view options and help. Inspector opens over the timeline; close it with x.'
+		'Compact fits a low bottom dock; Full UI restores the main layout. Your choice is remembered. Timeline / Value Graph / Speed Graph switch views; narrow docks use a menu. Use + to add tracks and Key to record a keyframe. The top ... menu contains animation commands, cameras, view options and help. Inspector opens over the timeline; close it with x.'
 	)
 	box = section(self.inspector, 'Quick start')
 	Controls.note(
