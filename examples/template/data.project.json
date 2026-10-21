@@ -1,0 +1,21 @@
+{
+  "name": "AnimationStudioData",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "AnimationStudioLibrary": {
+        "$className": "Folder",
+        "$attributes": { "FormatVersion": 1 },
+        "$ignoreUnknownInstances": true,
+        "Clips": { "$className": "Folder", "$ignoreUnknownInstances": true },
+        "Bindings": { "$className": "Folder", "$ignoreUnknownInstances": true }
+      }
+    },
+    "Workspace": {
+      "AnimationStudioCameras": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true
+      }
+    }
+  }
+}

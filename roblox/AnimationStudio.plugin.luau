@@ -1,0 +1,8 @@
+local App = require(script.App)
+local UI = require(script.UI)
+local app = App.new(plugin)
+local ui = UI.new(plugin, app)
+plugin.Unloading:Connect(function()
+	ui:Destroy()
+	app:Destroy()
+end)

@@ -1,0 +1,18 @@
+-- Place in StarterPlayerScripts. GUI bindings under StarterGui map to PlayerGui.
+local RS = game:GetService('ReplicatedStorage')
+local Runtime = require(RS:WaitForChild('Packages'):WaitForChild('AnimationStudio'))
+local library = RS:WaitForChild('AnimationStudioLibrary')
+local remote = RS:WaitForChild('AnimationStudioPlay')
+local player = Runtime.new(library, nil, { Context = 'Client' })
+player.Error:Connect(warn)
+player.MarkerReached:Connect(function(name, payload)
+	print('Cutscene marker', name, payload)
+end)
+remote.OnClientEvent:Connect(function(name, start)
+	player:Play(name, { StartServerTime = start })
+end)
+-- player:Pause(); player:Seek(2); player:Resume(); player:SetSpeed(.5)
+-- player:Stop() restores captured values and returns the camera.
+script.Destroying:Connect(function()
+	player:Destroy()
+end)

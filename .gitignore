@@ -1,0 +1,7 @@
+dist/
+.diagnostics/
+*.log
+Packages/
+sourcemap.json
+*.rbxl.lock
+*.rbxlx.lock

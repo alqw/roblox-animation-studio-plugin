@@ -1,0 +1,13 @@
+[package]
+name = "alqw/animation-studio"
+version = "0.1.0"
+description = "Property animation, camera cutscenes and timeline playback for Animation Studio clips"
+authors = ["alqw"]
+license = "MIT"
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+include = ["roblox", "roblox/runtime", "roblox/runtime/**", "default.project.json", "wally.toml", "README.md", "LICENSE"]
+exclude = ["**"]
+
+[dependencies]
+# Self-contained: no plugin, UI framework or other runtime packages are required.
