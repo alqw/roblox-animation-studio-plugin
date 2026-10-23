@@ -494,6 +494,8 @@ function Canvas:contextMenu()
 	local hit = self:bestHit(p)
 	if hit and hit.key and self.app.requestKeyMenu then
 		self.app.requestKeyMenu(p, hit)
+	elseif hit and hit.track and self.app.requestTrackMenu then
+		self.app.requestTrackMenu(p, hit)
 	end
 end
 function Canvas:trackRows(clip)
@@ -595,6 +597,54 @@ function Canvas:renderTracks(clip, width, height)
 				for _, key in track.keys do
 					local x = self:x(key.time)
 					first, last = math.min(first or x, x), math.max(last or x, x)
+					if track.kind == 'Animation' then
+						local finish = math.min(clip.duration, key.time + (key.duration or clip.duration))
+						local endX = self:x(finish)
+						local left, right = math.max(self:left(), x), math.min(width - 10, endX)
+						if right > left then
+							frame(
+								self.drawing,
+								'AnimationSpan',
+								left,
+								middle - 5,
+								right - left,
+								10,
+								Color3.fromRGB(67, 91, 118)
+							).ZIndex =
+								3
+							self:region(
+								left,
+								middle - 8,
+								right - left,
+								16,
+								{ kind = 'key', track = track, key = key }
+							)
+							if right - left > 85 then
+								label(
+									self.drawing,
+									string.format('%.2f s', finish - key.time),
+									left + 10,
+									middle - 11,
+									right - left - 20
+								).ZIndex =
+									4
+							end
+						end
+						if endX >= self:left() and endX <= width - 10 and finish > key.time then
+							keyGlyph(
+								self.drawing,
+								endX,
+								middle,
+								self.app.selected[key.id] and colors.selected or colors.accent,
+								'Linear'
+							)
+							self:hit(
+								endX,
+								middle,
+								{ kind = 'mediaEnd', track = track, key = key, time = finish }
+							)
+						end
+					end
 					if x >= self:left() and x <= width - 10 then
 						keyGlyph(
 							self.drawing,
@@ -606,7 +656,7 @@ function Canvas:renderTracks(clip, width, height)
 						self:hit(x, middle, { kind = 'key', track = track, key = key })
 					end
 				end
-				if first and last and last > first then
+				if track.kind ~= 'Animation' and first and last and last > first then
 					frame(
 						self.drawing,
 						'TrackSpan',
@@ -1174,7 +1224,32 @@ function Canvas:move()
 	if not app.draft then
 		return
 	end
-	if drag.kind == 'keys' then
+	if drag.kind == 'mediaEnd' then
+		local ending = drag.hit.time + (p.X - drag.start.X) / app.zoom
+		ending, self.snapGuide = Timeline.snap(
+			app.draft.original,
+			ending,
+			self:snapEnabled(),
+			8 / app.zoom,
+			app.selected,
+			app.time
+		)
+		app:updateDraft(function(clip)
+			for _, track in clip.tracks do
+				if track.id == drag.hit.track.id then
+					for _, key in track.keys do
+						if key.id == drag.hit.key.id then
+							key.duration = math.clamp(
+								ending - key.time,
+								math.min(1 / clip.fps, clip.duration - key.time),
+								clip.duration - key.time
+							)
+						end
+					end
+				end
+			end
+		end)
+	elseif drag.kind == 'keys' then
 		drag.delta, self.snapGuide = Timeline.dragDelta(
 			app.draft.original,
 			app.selected,
@@ -1206,7 +1281,13 @@ function Canvas:finish()
 	self.drag = nil
 	self:releaseCapture()
 	if app.draft then
-		app:endDraft(true, drag.kind == 'keys' and 'Move keys' or 'Edit ' .. app.view)
+		app:endDraft(
+			true,
+			if drag.kind == 'keys'
+				then 'Move keys'
+				elseif drag.kind == 'mediaEnd' then 'Resize animation'
+				else 'Edit ' .. app.view
+		)
 	elseif drag.kind == 'box' then
 		local a = drag.start
 		for _, hit in self.hits do

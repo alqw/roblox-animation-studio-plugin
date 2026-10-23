@@ -41,6 +41,9 @@ function Schema.validate(clip)
 			last = key.time
 			assert(type(key.id) == 'string' and not keyIds[key.id], 'Duplicate or missing key ID')
 			keyIds[key.id] = true
+			if track.kind == 'Animation' and key.loop ~= nil then
+				assert(type(key.loop) == 'boolean', 'Animation loop must be a boolean')
+			end
 			if track.kind == 'Property' and Value.components[track.valueType] then
 				assert(
 					type(key.value) == 'table' and #key.value == #Value.components[track.valueType],

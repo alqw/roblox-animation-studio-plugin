@@ -34,6 +34,9 @@ function Timeline.snap(clip, time, enabled, tolerance, excluded, playhead)
 		for _, key in track.keys do
 			if not excluded or not excluded[key.id] then
 				consider(key.time)
+				if track.kind == 'Animation' then
+					consider(math.min(clip.duration, key.time + (key.duration or clip.duration)))
+				end
 			end
 		end
 	end

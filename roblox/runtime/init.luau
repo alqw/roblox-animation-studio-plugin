@@ -23,6 +23,7 @@ function Player.new(library, bindings, options)
 		speed = 1,
 		playing = false,
 		snapshots = {},
+		animationSnapshots = {},
 		media = {},
 		errors = {},
 		MarkerReached = Signal.new(),
@@ -128,6 +129,35 @@ function Player:_cameraRestore()
 		end)
 	end
 end
+function Player:_animationRemember(actor, animator)
+	if not self.preview or self.animationSnapshots[animator] then
+		return
+	end
+	local snapshot = { joints = {}, parts = {}, kinematic = {} }
+	for _, object in actor:GetDescendants() do
+		if object:IsA('Motor6D') or object:IsA('Bone') or object:IsA('AnimationConstraint') then
+			snapshot.joints[object] = object.Transform
+			if object:IsA('AnimationConstraint') then
+				snapshot.kinematic[object] = object.IsKinematic
+			end
+		elseif object:IsA('BasePart') then
+			snapshot.parts[object] = object.CFrame
+		end
+	end
+	self.animationSnapshots[animator] = snapshot
+end
+function Player:_stepPreviewAnimations()
+	for animator in self.animationSnapshots do
+		local ok, err = pcall(function()
+			-- Edit mode does not evaluate Animator poses automatically. Tracks are
+			-- positioned by the timeline, so evaluate without advancing their time.
+			animator:StepAnimations(0)
+		end)
+		if not ok then
+			self:_error(nil, err)
+		end
+	end
+end
 function Player:_cleanupMedia()
 	for _, state in self.media do
 		pcall(function()
@@ -145,6 +175,41 @@ function Player:_cleanupMedia()
 		end)
 	end
 	table.clear(self.media)
+	for animator, snapshot in self.animationSnapshots do
+		for joint in snapshot.kinematic do
+			pcall(function()
+				if joint.Parent then
+					joint.IsKinematic = false
+				end
+			end)
+		end
+		for joint, transform in snapshot.joints do
+			pcall(function()
+				if joint.Parent then
+					joint.Transform = transform
+				end
+			end)
+		end
+		-- Update the rig's cached joint offsets before restoring world frames.
+		pcall(function()
+			animator:StepAnimations(0)
+		end)
+		for part, frame in snapshot.parts do
+			pcall(function()
+				if part.Parent then
+					part.CFrame = frame
+				end
+			end)
+		end
+		for joint, kinematic in snapshot.kinematic do
+			pcall(function()
+				if joint.Parent then
+					joint.IsKinematic = kinematic
+				end
+			end)
+		end
+	end
+	table.clear(self.animationSnapshots)
 end
 function Player:_restore()
 	for o, properties in self.snapshots do
@@ -189,6 +254,7 @@ function Player:_media(track, time)
 		local state = self.media[id]
 		local speed = key.speed or 1
 		local offset = key.offset or 0
+		local loop = if key.loop == nil then self.clip.loop == true else key.loop == true
 		local active = time >= key.time
 			and time < math.min(self.clip.duration, key.time + (key.duration or self.clip.duration))
 		if active and not state then
@@ -205,11 +271,12 @@ function Player:_media(track, time)
 				local actor = assert(self:_binding(track.binding), 'Missing animation actor')
 				local animator = actor:FindFirstChildWhichIsA('Animator', true)
 				assert(animator, 'Actor needs an existing Animator')
+				self:_animationRemember(actor, animator)
 				local animation = Instance.new('Animation')
 				state.animation = animation
 				animation.AnimationId = key.assetId or ''
 				state.track = animator:LoadAnimation(animation)
-				state.track.Looped = false
+				state.track.Looped = loop
 				state.track:Play(0, key.weight or 1, 0)
 			end
 		end
@@ -237,10 +304,23 @@ function Player:_media(track, time)
 					s:Stop()
 				end
 			elseif state.track then
-				state.track:AdjustWeight(if active then key.weight or 1 else 0, 0)
+				state.track.Looped = loop
 				if active then
-					state.track.TimePosition = math.max(0, position)
+					-- TimePosition is ignored after a track stopped outside its segment.
+					if not state.track.IsPlaying then
+						state.track:Play(0, key.weight or 1, 0)
+					end
+					state.track:AdjustWeight(key.weight or 1, 0)
 					state.track:AdjustSpeed(0)
+					local length = state.track.Length
+					if length > 0 then
+						position = if loop
+							then position % length
+							else math.clamp(position, 0, math.max(0, length - 0.00001))
+					end
+					state.track.TimePosition = math.max(0, position)
+				else
+					state.track:Stop(0)
 				end
 			end
 		end
@@ -307,6 +387,7 @@ function Player:_apply(time)
 			end
 		end
 	end
+	self:_stepPreviewAnimations()
 end
 function Player:_events(from, to, includeStart)
 	local crossedKeys = {}

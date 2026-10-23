@@ -41,7 +41,7 @@ function UI.new(plugin, app)
 		'AnimationStudio_v2',
 		DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Bottom, false, false, 1400, 560, 520, 180)
 	)
-	widget.Title = 'Animation Studio 1.10'
+	widget.Title = 'Animation Studio 1.10.4'
 	self.widget, app.widget = widget, widget
 	self.root = make('Frame', widget, {
 		Name = 'AnimationStudio',
@@ -223,8 +223,9 @@ function UI.new(plugin, app)
 	self.helpButton = fixed(tools, 'Quick Help', function()
 		self:setTab('Help')
 	end, 82)
-	self.durationLabel = text(tools, '', 30)
-	self.durationLabel.Size = UDim2.fromOffset(110, 30)
+	self.durationLabel = fixed(tools, 'Duration', function()
+		self:setTab('Clip')
+	end, 110, false, 'Set the total timeline duration and FPS')
 	self.canvasParent = make('Frame', root, {
 		Name = 'TimelineWorkspace',
 		Position = UDim2.fromOffset(0, 86),
@@ -351,12 +352,12 @@ function UI.new(plugin, app)
 		app.snap = not app.snap
 		app:emit()
 	end, 82, false, 'Snap to frames, keys and markers. Alt temporarily bypasses snapping.')
-	self.loop = fixed(footer, 'Loop: Off', function()
+	self.loop = fixed(footer, 'Loop clip: Off', function()
 		local clip = app:clip()
 		if clip then
 			app:settings(clip.duration, clip.fps, not clip.loop)
 		end
-	end, 82)
+	end, 108, false, 'Repeat the whole timeline from its start.')
 	self.fitButton = fixed(footer, 'Fit', function()
 		self.canvas:fit()
 	end, 40, false, 'Fit the entire animation in view')
@@ -449,6 +450,9 @@ function UI.new(plugin, app)
 	self.commands = Commands.new(plugin, self)
 	app.requestKeyMenu = function(position, hit)
 		self:keyMenu(position, hit)
+	end
+	app.requestTrackMenu = function(position, hit)
+		self:trackMenu(position, hit)
 	end
 	app.cancelGesture = function()
 		self:cancelGesture()
@@ -570,7 +574,7 @@ function UI:layout()
 			self.zoomIn,
 			self.durationLabel,
 		}
-		local widths = { 80, 68, 82, 86, 28, 42, 44, 76, 48, 48, 64, 32, 64, 70, 112, 62, 28, 28, 110 }
+		local widths = { 80, 68, 82, 86, 28, 42, 44, 76, 48, 48, 96, 32, 64, 70, 112, 62, 28, 28, 110 }
 		for i, control in order do
 			small(control, widths[i], i * 10)
 		end
@@ -795,7 +799,7 @@ function UI:compactMenu(anchor)
 					app.speedLocked = app.speedLocked == false
 					app:emit()
 				end),
-				item(clip and clip.loop and 'Loop: On' or 'Loop: Off', function()
+				item(clip and clip.loop and 'Loop clip: On' or 'Loop clip: Off', function()
 					if clip then
 						app:settings(clip.duration, clip.fps, not clip.loop)
 					end
@@ -832,6 +836,9 @@ function UI:compactMenu(anchor)
 				item('Delete selected keys', function()
 					self.commands:run('Delete')
 				end, not next(app.selected)),
+				item('Delete selected track', function()
+					app:deleteTrack()
+				end, app:track() == nil),
 				item(app.autoKey and 'Auto Key: On' or 'Auto Key: Off', function()
 					app.autoKey = not app.autoKey
 					app:emit()
@@ -853,6 +860,12 @@ function UI:compactMenu(anchor)
 					app:edit('Create Animation Studio demo', function()
 						require(script.Parent.Demo)(app)
 					end, false)
+				end),
+				item('Create run + transform example', function()
+					app:edit('Create run + transform example', function()
+						require(script.Parent.RunDemo)(app)
+					end, false)
+					self:setTab('Properties')
 				end),
 			})
 		end),
@@ -972,8 +985,8 @@ function UI:updateTop()
 	self.auto.Text = app.autoKey and '● Auto Key: On' or 'Auto Key: Off'
 	self.auto.BackgroundColor3 = app.autoKey and C.danger or C.button
 	self.snap.Text = app.snap and 'Snap: On' or 'Snap: Off'
-	self.loop.Text = clip and clip.loop and 'Loop: On' or 'Loop: Off'
-	self.durationLabel.Text = clip and string.format('/ %g s · %g fps', clip.duration, clip.fps) or ''
+	self.loop.Text = clip and clip.loop and 'Loop clip: On' or 'Loop clip: Off'
+	self.durationLabel.Text = clip and string.format('Duration: %g s', clip.duration) or 'Duration'
 	local count = 0
 	for _ in app.selected do
 		count += 1
@@ -1016,7 +1029,7 @@ function UI:updateTop()
 		})[app.view]
 		self.auto.Text = app.autoKey and 'Auto ●' or 'Auto'
 		self.snap.Text = 'Snap'
-		self.loop.Text = clip and clip.loop and 'Loop: On' or 'Loop: Off'
+		self.loop.Text = clip and clip.loop and 'Loop clip: On' or 'Loop clip: Off'
 		self.speedLock.Text = app.speedLocked == false and 'Y: Free' or 'Y: Lock'
 		self:fitCompactControls()
 	end
@@ -1231,17 +1244,63 @@ function UI:renderProperties()
 				and ('Property: ' .. track.property:gsub('%$', '') .. ' · ' .. #track.keys .. ' keys')
 			or ('Track: ' .. track.kind .. ' · ' .. #track.keys .. ' keys')
 	)
+	r = row(context)
+	button(r, 'Delete Track', function()
+		app:deleteTrack(track.id)
+	end, 1)
+	if track.kind == 'Animation' and key then
+		local isLooping = if key.loop == nil then clip.loop == true else key.loop == true
+		r = row(context)
+		button(r, isLooping and 'Loop animation: On' or 'Loop animation: Off', function()
+			local loop = not isLooping
+			app:editKeys(function(k, t)
+				if t.kind == 'Animation' then
+					k.loop = loop
+				end
+			end, 'Toggle animation loop')
+		end, 1, isLooping)
+		Controls.note(
+			context,
+			'Repeats this animation for its Duration. The bottom Loop button repeats the whole timeline.'
+		)
+	end
 	if not key then
 		Controls.note(context, 'Select a diamond on the timeline to edit its value and easing.')
 	end
 	if key and track then
 		local box = section(self.inspector, 'Selected keyframes')
-		field(box, 'Time · seconds', key.time, function(v)
-			local t = tonumber(v)
-			if t then
-				app:moveKeys(t - key.time)
+		field(
+			box,
+			track.kind == 'Animation' and 'Start · seconds' or 'Time · seconds',
+			key.time,
+			function(v)
+				local t = tonumber(v)
+				if t then
+					app:moveKeys(t - key.time)
+				end
 			end
-		end)
+		)
+		if track.kind == 'Animation' then
+			field(
+				box,
+				'End · seconds',
+				math.min(clip.duration, key.time + (key.duration or clip.duration)),
+				function(v)
+					local finish = tonumber(v)
+					if finish then
+						app:editKeys(function(k, t)
+							if t.kind == 'Animation' then
+								k.duration = math.clamp(
+									finish - k.time,
+									math.min(1 / clip.fps, clip.duration - k.time),
+									clip.duration - k.time
+								)
+							end
+						end, 'Resize animation')
+					end
+				end
+			)
+		end
 		if track.kind == 'Property' then
 			local components = Value.components[track.valueType]
 			if components then
@@ -1517,16 +1576,7 @@ function UI:renderProperties()
 			app:emit()
 		end)
 		button(r, 'Delete Track', function()
-			app:edit('Delete track', function()
-				for i, t in clip.tracks do
-					if t == track then
-						table.remove(clip.tracks, i)
-						break
-					end
-				end
-				app.trackId = nil
-				app.selected = {}
-			end)
+			app:deleteTrack(track.id)
 		end)
 	end
 end
@@ -1692,6 +1742,36 @@ function UI:setVisible(visible)
 		self.canvas:render()
 	end
 end
+function UI:trackMenu(position, hit)
+	if not hit or not hit.track then
+		return
+	end
+	local app, track = self.app, hit.track
+	app.trackId = track.id
+	app:emit()
+	local old = self.root:FindFirstChild('MenuLayer')
+	if old then
+		old:Destroy()
+	end
+	Controls.menu(
+		self.root,
+		{ AbsolutePosition = self.canvas.root.AbsolutePosition + position, AbsoluteSize = Vector2.zero },
+		{
+			{
+				'Delete Track',
+				function()
+					app:deleteTrack(track.id)
+				end,
+			},
+			{
+				'Track properties...',
+				function()
+					self:setTab('Properties')
+				end,
+			},
+		}
+	)
+end
 function UI:keyMenu(position, hit)
 	if not hit or not hit.key then
 		return
@@ -1752,8 +1832,12 @@ function UI:updateDraftFields()
 			continue
 		end
 		local value
-		if box.Name == 'Time · seconds' then
+		if box.Name == 'Time · seconds' or box.Name == 'Start · seconds' then
 			value = key.time
+		elseif track.kind == 'Animation' and box.Name == 'End · seconds' then
+			value = math.min(app:clip().duration, key.time + (key.duration or app:clip().duration))
+		elseif track.kind == 'Animation' and box.Name == 'Duration' then
+			value = key.duration
 		elseif box.Name == 'Value' and Keyframes.numeric(track) then
 			value = key.value[1]
 		elseif Keyframes.numeric(track) then

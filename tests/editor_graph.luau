@@ -696,6 +696,63 @@ assert(
 	app.selected.c and not app.selected.a and not app.selected.b,
 	'Right-clicking a new key must select it'
 )
+local otherTrack = scalar()
+otherTrack.id, otherTrack.name = 'other', 'Other track'
+table.insert(app:clip().tracks, otherTrack)
+ui:trackMenu(r.Vector2.zero, { kind = 'track', track = otherTrack })
+assert(app.trackId == 'other' and shownMenu[1][1] == 'Delete Track', 'Track menu must target the clicked row')
+shownMenu[1][2]()
+assert(#app:clip().tracks == 1 and app:track().id == 't', 'Track menu must delete only its target')
+local oldMouse, oldHits = canvas.mouse, canvas.hits
+local routedTrack
+app.requestTrackMenu = function(_, hit)
+	routedTrack = hit.track
+end
+canvas.mouse = function()
+	return r.Vector2.new(70, 40)
+end
+canvas.hits = { { rect = { 56, 30, 100, 24 }, data = { kind = 'track', track = app:track() } } }
+canvas:contextMenu()
+assert(routedTrack == app:track(), 'Right-clicking a track name must open its track menu')
+canvas.mouse, canvas.hits = oldMouse, oldHits
+-- Duration-backed animation clips expose a real end handle without loading a second clip.
+local savedClips, savedView, savedSelected, savedTrackId = app.clips, app.view, app.selected, app.trackId
+local mediaClip = Schema.clip('Animation segment', 'segment')
+mediaClip.tracks = {
+	{
+		id = 'animation',
+		name = 'Rig · Animation',
+		kind = 'Animation',
+		context = 'Both',
+		binding = 'Rig',
+		keys = { { id = 'asset', time = 1, duration = 2, assetId = 'rbxassetid://507777826' } },
+	},
+}
+app.clips, app.clipIndex, app.trackId, app.selected = { mediaClip }, 1, 'animation', { asset = true }
+app.view, app.zoom, app.offset = 'Dope Sheet', 100, 0
+canvas:render()
+local ending
+for _, hit in canvas.hits do
+	if hit.data.kind == 'mediaEnd' then
+		ending = hit
+	end
+end
+assert(ending and math.abs(ending.x - canvas:x(3)) < 0.001, 'Animation must expose its duration endpoint')
+pointer = r.Vector2.new(ending.x, ending.y)
+canvas:begin()
+pointer += r.Vector2.new(100, 0)
+canvas:move()
+canvas:finish()
+near(app:track().keys[1].duration, 3)
+assert(
+	#app:track().keys == 1 and app:track().keys[1].time == 1,
+	'Resizing an animation must change its duration without adding or moving a playback key'
+)
+app.player.playing = true
+app:settings(5, 30, true)
+assert(app.player.playing and app:clip().loop, 'Toggling loop during Play must keep playback running')
+app.clips, app.view, app.selected, app.trackId = savedClips, savedView, savedSelected, savedTrackId
+canvas:render()
 app.cameras = cameras
 cameras.app = app
 app:beginDraft()

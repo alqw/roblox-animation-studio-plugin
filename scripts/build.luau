@@ -31,6 +31,7 @@ for _, name in
 		'Controls',
 		'Canvas',
 		'Demo',
+		'RunDemo',
 	}
 do
 	source('ModuleScript', name, 'roblox/editor/' .. name .. '.luau', plugin)

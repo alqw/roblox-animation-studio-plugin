@@ -332,6 +332,7 @@ function App:deleteClip()
 	end, false)
 end
 function App:deleteTrack(id)
+	id = id or self.trackId
 	if not self:track(id) then
 		return false
 	end
@@ -358,6 +359,7 @@ function App:selectClip(index)
 	self:emit()
 end
 function App:settings(duration, fps, loop)
+	local wasPlaying = self.player and self.player.playing
 	self:edit('Clip settings', function()
 		local c = assert(self:clip(), 'Create a clip')
 		assert(duration and duration > 0 and fps and fps >= 1, 'Invalid duration/FPS')
@@ -371,6 +373,9 @@ function App:settings(duration, fps, loop)
 		c.loop = loop
 		self.time = math.min(self.time, duration)
 	end)
+	if wasPlaying and self.player then
+		self.player:Resume()
+	end
 end
 function App:quantize(t)
 	local c = self:clip()
